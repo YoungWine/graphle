@@ -23,6 +23,32 @@ function trackOpen(){
 }
 document.addEventListener('graphle:analytics-choice',e=>{analyticsMode=null;if(e.detail)trackOpen()});
 
+// Registration is always optional; show once per first win and once per completed daily edition.
+let authState='pending',signupPrompt=null,pendingSignup=null,firstPromptSeen=read('graphle-v2:signup-first')===true,completedPromptDay=read('graphle-v2:signup-completed-day');
+function promptEligible(p){return p&&p.day===day&&mode==='daily'&&(p.trigger==='daily_completed'||p.level===level)&&authState==='guest'&&!uid}
+function promptParams(p){return {trigger:p.trigger,game_mode:'daily',puzzle_day:Math.max(1,p.day-E.epoch),...(p.trigger==='first_win'?{difficulty:E.levels[p.level].toLowerCase()}:{})}}
+function renderSignup(){const visible=promptEligible(signupPrompt);$('signupPrompt').hidden=!visible;if(!visible)return;
+ const full=signupPrompt.trigger==='daily_completed';$('signupEyebrow').textContent=full?'Daily challenge complete!':'Puzzle solved!';
+ $('signupTitle').textContent=full?'Take your streak with you':'Keep your progress';
+ $('signupCopy').textContent=full?'Save today’s results and sync your streak across devices.':'Save your streak and sync your statistics across devices.';
+ $('signupStreaks').hidden=!full;const summary=S.summary(state,day);$('signupDailyStreak').textContent='🔥 '+summary.daily.now;$('signupProStreak').textContent='⚡ '+summary.pro.now;
+}
+function showSignup(p){if(!promptEligible(p))return;
+ if(p.trigger==='first_win'&&firstPromptSeen||p.trigger==='daily_completed'&&completedPromptDay===day)return;
+ if(p.trigger==='first_win'||p.firstWin){firstPromptSeen=true;write('graphle-v2:signup-first',true)}
+ if(p.trigger==='daily_completed'){completedPromptDay=day;write('graphle-v2:signup-completed-day',day)}
+ signupPrompt=p;$('signupStatus').hidden=true;renderSignup();A.event('signup_prompt_shown',promptParams(p));
+ // A non-blocking inline card; keep it in view on small screens.
+ requestAnimationFrame(()=>{if(promptEligible(signupPrompt))$('signupPrompt').scrollIntoView({block:'nearest',behavior:'auto'})});
+}
+function offerSignup(g){if(mode!=='daily'||uid||authState==='account'||authState==='unavailable'||g.result===null)return;
+ const complete=today().every(p=>p.result!==null),firstWin=g.result>0&&!firstPromptSeen;
+ const trigger=complete&&completedPromptDay!==day?'daily_completed':firstWin?'first_win':null;
+ if(!trigger)return;const p={trigger,day,level,firstWin};if(authState==='pending')pendingSignup=p;else showSignup(p)
+}
+$('signupDismiss').onclick=()=>{signupPrompt=null;renderSignup()};
+function setAuthState(value){authState=value;if(value==='account'||value==='unavailable'){signupPrompt=null;pendingSignup=null;renderSignup()}else if(value==='guest'&&pendingSignup){const p=pendingSignup;pendingSignup=null;showSignup(p)}}
+function signupTrigger(){if(!promptEligible(signupPrompt))return null;return promptParams(signupPrompt)}
 function persist(sync=true){S.record(state,day);if(!write(key,state))$('syncStatus').textContent='Local storage unavailable. Progress may not survive reload.';if(sync&&cloudReady)cloudSave?.();updateStreak()}
 function updateStreak(){const t=S.summary(state,day);$('dailyStreak').textContent=t.daily.now;$('proStreak').textContent=t.pro.now}
 function resetGraph(){
@@ -37,8 +63,8 @@ function resetGraph(){
  view={cx:0,cy,span};pointer=null;draw()
 }
 function newPractice(){practiceSerial++;practice={target:E.practice(day,practiceLevel,practice?.target),guesses:[],result:null}}
-function changeMode(){const h=location.hash.slice(1);mode=['daily','practice','free'].includes(h)?h:'daily';if(mode==='practice'&&!practice)newPractice();document.body.dataset.mode=mode;document.querySelectorAll('[data-mode]').forEach(a=>{if(a.tagName==='A'){a.classList.toggle('active',a.dataset.mode===mode);a.setAttribute('aria-current',a.dataset.mode===mode?'page':'false')}});$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()}
-function choose(i){if(mode==='practice'){if(i!==practiceLevel){practiceLevel=i;newPractice()}}else level=i;$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()}
+function changeMode(){const h=location.hash.slice(1);mode=['daily','practice','free'].includes(h)?h:'daily';if(mode!=='daily'){signupPrompt=null;pendingSignup=null}if(mode==='practice'&&!practice)newPractice();document.body.dataset.mode=mode;document.querySelectorAll('[data-mode]').forEach(a=>{if(a.tagName==='A'){a.classList.toggle('active',a.dataset.mode===mode);a.setAttribute('aria-current',a.dataset.mode===mode?'page':'false')}});$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()}
+function choose(i){if(mode==='practice'){if(i!==practiceLevel){practiceLevel=i;newPractice()}}else{if(level!==i&&signupPrompt?.trigger==='first_win')signupPrompt=null;if(level!==i&&pendingSignup?.trigger==='first_win')pendingSignup=null;level=i}$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()}
 function render(){const free=mode==='free';$('game').hidden=free;$('freeTools').hidden=!free;$('clearFree').hidden=!free;$('graphHint').textContent=free?'Draw with your mouse or finger':'Hover or tap for coordinates · drag to pan';$('graphTitle').textContent=free?'Draw or plot a formula':'Guess the function';$('formula').placeholder=free?'e.g. sin(x)':'e.g. 2x + 3';$('submit').textContent=free?'Plot formula':'Submit guess ↵';$('edition').textContent=mode==='practice'?'Unlimited practice':'Daily #'+Math.max(1,day-E.epoch)+' · '+new Date(day*864e5).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});$('levels').replaceChildren();
  if(!free)E.levels.forEach((v,i)=>{const b=document.createElement('button');const r=mode==='daily'?today()[i].result:i===practiceLevel?practice.result:null;b.textContent=v+(r===null?'':r?' ✓':' ×');b.classList.toggle('active',i===difficulty());b.classList.toggle('won',r>0);b.setAttribute('aria-pressed',String(i===difficulty()));b.onclick=()=>choose(i);$('levels').append(b)});
  $('history').replaceChildren();$('message').className='';$('message').textContent='';$('nextPractice').hidden=true;$('share').hidden=true;$('guessForm').hidden=false;$('attemptLabel').textContent='';
@@ -47,13 +73,13 @@ function render(){const free=mode==='free';$('game').hidden=free;$('freeTools').
  if(g.result!==null){$('guessForm').hidden=true;$('message').className=g.result?'win':'';$('message').textContent=(g.result?'Correct!':'Not this time.')+' Answer: y = '+g.target;$('nextPractice').hidden=mode!=='practice'}
  $('share').hidden=mode!=='daily'||!today().every(g=>g.result!==null);
  }
- updateStreak();draw()
+ updateStreak();draw();renderSignup()
 }
-function submit(e){e.preventDefault();if(checkDay())return;const s=$('formula').value.trim();try{const c=E.compile(s,mode!=='free');if(mode==='free'){freePoints=[];freePreview=null;freeCurve=c.f;$('fit').textContent='y = '+s;$('ask').replaceChildren();draw();return}const g=game();if(g.result!==null)return;g.guesses.push(s);if(E.equivalent(c,E.compile(g.target)))g.result=g.guesses.length;else if(g.guesses.length===4)g.result=0;selectedGuess=null;$('formula').value='';if(mode==='daily')persist();if(A.enabled()){const params=analyticsParams(),k=analyticsKey();A.start(k,params,g.guesses.length-1);A.event('guess_submitted',{...params,attempt_number:g.guesses.length,result:g.result>0?'correct':'incorrect'});if(g.result!==null){A.finish(k,{...params,attempts_used:g.guesses.length},g.result>0);if(mode==='daily'&&today().every(p=>p.result!==null))A.event('daily_completed',{game_mode:'daily',puzzle_day:Math.max(1,day-E.epoch),puzzles_solved:today().filter(p=>p.result>0).length})}}render()}catch(err){$('message').className='error';$('message').textContent=err.message}}
+function submit(e){e.preventDefault();if(checkDay())return;const s=$('formula').value.trim();try{const c=E.compile(s,mode!=='free');if(mode==='free'){freePoints=[];freePreview=null;freeCurve=c.f;$('fit').textContent='y = '+s;$('ask').replaceChildren();draw();return}const g=game();if(g.result!==null)return;g.guesses.push(s);if(E.equivalent(c,E.compile(g.target)))g.result=g.guesses.length;else if(g.guesses.length===4)g.result=0;selectedGuess=null;$('formula').value='';if(mode==='daily')persist();if(A.enabled()){const params=analyticsParams(),k=analyticsKey();A.start(k,params,g.guesses.length-1);A.event('guess_submitted',{...params,attempt_number:g.guesses.length,result:g.result>0?'correct':'incorrect'});if(g.result!==null){A.finish(k,{...params,attempts_used:g.guesses.length},g.result>0);if(mode==='daily'&&today().every(p=>p.result!==null))A.event('daily_completed',{game_mode:'daily',puzzle_day:Math.max(1,day-E.epoch),puzzles_solved:today().filter(p=>p.result>0).length})}}render();offerSignup(g)}catch(err){$('message').className='error';$('message').textContent=err.message}}
 $('guessForm').onsubmit=submit;
 $('nextPractice').onclick=()=>{newPractice();$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()};
 $('showGuess').onchange=e=>{showGuess=e.target.checked;draw()};
-function checkDay(){const d=E.day();if(d===day)return false;day=d;state=S.normalize(state);today();if(mode==='practice')newPractice();$('formula').value='';selectedGuess=null;persist();render();resetGraph();trackOpen();return true}
+function checkDay(){const d=E.day();if(d===day)return false;day=d;signupPrompt=null;pendingSignup=null;state=S.normalize(state);today();if(mode==='practice')newPractice();$('formula').value='';selectedGuess=null;persist();render();resetGraph();trackOpen();return true}
 function tick(){checkDay();let ms=(day+1)*864e5-Date.now(),seconds=Math.max(0,Math.floor(ms/1000));$('countdown').textContent='Next daily in '+[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(x=>String(x).padStart(2,'0')).join(':')+' UTC'}
 function trackShare(method){A.event('share_results',{game_mode:'daily',puzzle_day:Math.max(1,day-E.epoch),puzzles_solved:today().filter(p=>p.result>0).length,share_method:method})}
 function shareText(){return 'Graphle #'+Math.max(1,day-E.epoch)+'\n'+today().map((g,i)=>E.levels[i]+': '+(g.result?'⬜'.repeat(g.result-1)+'🟩 '+g.result+'/4':'⬜⬜⬜⬜ X/4')).join('\n')+'\nhttps://youngwine.github.io/graphle/'}
@@ -64,7 +90,7 @@ function stats(){const t=S.summary(state,day);const rate=(a,b)=>b?Math.round(100
 $('statsBtn').onclick=()=>{stats();$('statistics').showModal()};$('helpBtn').onclick=()=>$('help').showModal();document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 function openAccount(user,remote){const old=uid,guest=old===null?state:null;uid=user.uid;key='graphle-v2:'+uid;state=S.merge(read(key),remote);if(legacy.uid===uid)state=S.merge(state,legacy);if(guest)state=S.merge(state,guest);today();cloudReady=true;persist(false);if(guest&&write(key,state)){write('graphle-v2:legacy-consumed',true);try{localStorage.removeItem('graphle-v2:guest')}catch{}}render()}
 function disconnect(){cloudReady=false;cloudSave=null;uid=null;key='graphle-v2:guest';state=S.merge(read(key),guestLegacy());today();render()}
-window.GraphleApp={openAccount,disconnect,setCloud(fn){cloudSave=fn},snapshot:()=>S.normalize(state),applyRemote(remote){state=S.merge(state,remote);today();persist(false);render()},uid:()=>uid};
+window.GraphleApp={openAccount,disconnect,setAuthState,signupTrigger,setCloud(fn){cloudSave=fn},snapshot:()=>S.normalize(state),applyRemote(remote){state=S.merge(state,remote);today();persist(false);render()},uid:()=>uid};
 function geometry(){const w=canvas.clientWidth,h=canvas.clientHeight;const scale=w/(2*view.span);return {w,h,scale,X:x=>w/2+(x-view.cx)*scale,Y:y=>h/2-(y-view.cy)*scale,x:p=>view.cx+(p-w/2)/scale,y:p=>view.cy-(p-h/2)/scale}}
 function draw(){if(!canvas.clientWidth)return;const g=geometry(),{w,h,X,Y,scale}=g,ratio=Math.min(devicePixelRatio||1,3),cw=Math.round(w*ratio),ch=Math.round(h*ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle=color('--paper');ctx.fillRect(0,0,w,h);let units=45/scale,power=10**Math.floor(Math.log10(units)),step=[1,2,5,10].find(n=>n*power>=units)*power;
  const line=(x1,y1,x2,y2,col,width=1)=>{ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=width;ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()};

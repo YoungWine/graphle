@@ -23,7 +23,7 @@ function load(){
  tag('event','page_view',{page_location:cleanURL,page_title:'Graphle — Guess the graph',send_to:ID});
  const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+ID;document.head.append(s);
 }
-const enums={game_mode:['daily','practice','free'],difficulty:['easy','medium','hard'],puzzle_type:['linear','quadratic','cubic','absolute','trig','root','reciprocal','mixed','other'],result:['correct','incorrect','won','lost'],share_method:['native','clipboard','manual'],method:['google'],screen:['daily','practice','free']};
+const enums={game_mode:['daily','practice','free'],difficulty:['easy','medium','hard'],puzzle_type:['linear','quadratic','cubic','absolute','trig','root','reciprocal','mixed','other'],result:['correct','incorrect','won','lost'],share_method:['native','clipboard','manual'],method:['google'],screen:['daily','practice','free'],trigger:['first_win','daily_completed','header']};
 const numbers={attempt_number:[1,4],time_to_solve:[0,86400],puzzles_solved:[0,3],puzzle_day:[1,1000000],attempts_used:[1,4]};
 const specs={
  game_start:['game_mode','difficulty','puzzle_type','puzzle_day'],
@@ -32,7 +32,7 @@ const specs={
  puzzle_failed:['game_mode','difficulty','puzzle_type','puzzle_day','attempts_used','result','time_to_solve'],
  daily_completed:['game_mode','puzzle_day','puzzles_solved'],
  practice_started:['game_mode','difficulty','puzzle_type'],
- free_mode_started:['game_mode'],mode_open:['screen'],share_results:['game_mode','puzzle_day','puzzles_solved','share_method'],login:['method']
+ free_mode_started:['game_mode'],mode_open:['screen'],share_results:['game_mode','puzzle_day','puzzles_solved','share_method'],login:['method'],signup_prompt_shown:['trigger','game_mode','puzzle_day','difficulty'],signup_prompt_clicked:['trigger','game_mode','puzzle_day','difficulty'],auth_prompt_completed:['trigger','method'],signup_completed:['trigger','method']
 };
 function event(name,params={}){
  if(!allowed||!loaded||!Object.hasOwn(specs,name))return false;
