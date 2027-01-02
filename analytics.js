@@ -23,8 +23,8 @@ function load(){
  tag('event','page_view',{page_location:cleanURL,page_title:'Graphle — Guess the graph',send_to:ID});
  const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+ID;document.head.append(s);
 }
-const enums={game_mode:['daily','practice','free'],difficulty:['easy','medium','hard'],puzzle_type:['linear','quadratic','cubic','absolute','trig','root','reciprocal','mixed','other'],result:['correct','incorrect','won','lost'],share_method:['native','clipboard','manual'],method:['google'],screen:['daily','practice','free'],trigger:['first_win','daily_completed','header']};
-const numbers={attempt_number:[1,4],time_to_solve:[0,86400],puzzles_solved:[0,3],puzzle_day:[1,1000000],attempts_used:[1,4]};
+const enums={game_mode:['daily','practice','free','challenge'],difficulty:['easy','medium','hard'],puzzle_type:['linear','quadratic','cubic','absolute','trig','root','reciprocal','mixed','other'],result:['correct','incorrect','won','lost'],share_method:['native','clipboard','manual'],method:['google'],screen:['daily','practice','free','challenge'],trigger:['first_win','daily_completed','header','challenge_completed'],challenge_role:['host','guest'],winner_role:['host','guest','draw']};
+const numbers={attempt_number:[1,4],time_to_solve:[0,86400],puzzles_solved:[0,3],puzzle_day:[1,1000000],attempts_used:[1,4],round_number:[1,3],attempts_total:[3,12]};
 const specs={
  game_start:['game_mode','difficulty','puzzle_type','puzzle_day'],
  guess_submitted:['game_mode','difficulty','puzzle_type','puzzle_day','attempt_number','result'],
@@ -32,11 +32,19 @@ const specs={
  puzzle_failed:['game_mode','difficulty','puzzle_type','puzzle_day','attempts_used','result','time_to_solve'],
  daily_completed:['game_mode','puzzle_day','puzzles_solved'],
  practice_started:['game_mode','difficulty','puzzle_type'],
- free_mode_started:['game_mode'],mode_open:['screen'],share_results:['game_mode','puzzle_day','puzzles_solved','share_method'],login:['method'],signup_prompt_shown:['trigger','game_mode','puzzle_day','difficulty'],signup_prompt_clicked:['trigger','game_mode','puzzle_day','difficulty'],auth_prompt_completed:['trigger','method'],signup_completed:['trigger','method']
+ free_mode_started:['game_mode'],mode_open:['screen'],share_results:['game_mode','puzzle_day','puzzles_solved','share_method'],login:['method'],signup_prompt_shown:['trigger','game_mode','puzzle_day','difficulty','challenge_role'],signup_prompt_clicked:['trigger','game_mode','puzzle_day','difficulty','challenge_role'],auth_prompt_completed:['trigger','method','challenge_role'],signup_completed:['trigger','method','challenge_role'],
+ challenge_created:['game_mode','challenge_role'],
+ challenge_link_copied:['game_mode','challenge_role'],
+ challenge_joined:['game_mode','challenge_role'],
+ challenge_round_started:['game_mode','challenge_role','round_number','difficulty','puzzle_type'],
+ challenge_round_completed:['game_mode','challenge_role','round_number','difficulty','puzzle_type','attempts_used','result'],
+ challenge_player_completed:['game_mode','challenge_role','puzzles_solved','attempts_total'],
+ challenge_completed:['game_mode','challenge_role','winner_role'],
+ challenge_signup_completed:['game_mode','challenge_role','method']
 };
 function event(name,params={}){
  if(!allowed||!loaded||!Object.hasOwn(specs,name))return false;
- const safe={send_to:ID};
+ const safe={send_to:ID,page_location:cleanURL};
  for(const k of specs[name]){
   const v=params[k];if(enums[k]?.includes(v))safe[k]=v;
   else if(numbers[k]&&typeof v==='number'&&Number.isFinite(v)&&v>=numbers[k][0]&&v<=numbers[k][1])safe[k]=Math.round(v);

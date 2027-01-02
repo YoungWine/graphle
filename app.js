@@ -18,9 +18,9 @@ let practiceSerial=0,analyticsMode=null;
 const analyticsKey=()=>mode==='daily'?'daily:'+day+':'+level:'practice:'+practiceSerial;
 function analyticsParams(){return {game_mode:mode,difficulty:E.levels[difficulty()].toLowerCase(),puzzle_type:A.family(E.compile(game().target).terms),...(mode==='daily'?{puzzle_day:Math.max(1,day-E.epoch)}:{})}}
 function trackOpen(){
- if(!A.enabled()||mode==='challenge')return;
+ if(!A.enabled())return;
  if(mode!==analyticsMode){A.event('mode_open',{screen:mode});if(mode==='free')A.event('free_mode_started',{game_mode:mode});analyticsMode=mode}
- if(mode!=='free'&&game().result===null)A.start(analyticsKey(),analyticsParams(),game().guesses.length)
+ if(mode!=='free'&&mode!=='challenge'&&game().result===null)A.start(analyticsKey(),analyticsParams(),game().guesses.length)
 }
 document.addEventListener('graphle:analytics-choice',e=>{analyticsMode=null;if(e.detail)trackOpen()});
 
