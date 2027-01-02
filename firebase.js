@@ -17,7 +17,7 @@ try{
  const decode=r=>{let v=null;try{v=JSON.parse(r?.graphleV2||'null')}catch{}return GraphleStore.merge(r,v)};
  function fail(e){status.textContent='Sync unavailable: '+(e.code||e.message)+'. Local progress is retained.'}
  button.disabled=false;
- button.onclick=()=>{if(auth.currentUser)A.signOut(auth).catch(fail);else A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(fail)};
+ button.onclick=()=>{if(auth.currentUser)A.signOut(auth).catch(fail);else A.signInWithPopup(auth,new A.GoogleAuthProvider()).then(()=>window.GraphleAnalytics?.event('login',{method:'google'})).catch(fail)};
  A.onAuthStateChanged(auth,async user=>{
   const id=++generation;unsub?.();unsub=null;let queued=false,busy=false;
   button.textContent=user?'Sign out':'Sign in with Google';

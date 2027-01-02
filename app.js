@@ -12,6 +12,17 @@ const canvas=$('graph'),ctx=canvas.getContext('2d');
 const today=()=>S.current(state,day);
 const game=()=>mode==='practice'?practice:today()[level];
 const difficulty=()=>mode==='practice'?practiceLevel:level;
+const A=window.GraphleAnalytics;
+let practiceSerial=0,analyticsMode=null;
+const analyticsKey=()=>mode==='daily'?'daily:'+day+':'+level:'practice:'+practiceSerial;
+function analyticsParams(){return {game_mode:mode,difficulty:E.levels[difficulty()].toLowerCase(),puzzle_type:A.family(E.compile(game().target).terms),...(mode==='daily'?{puzzle_day:Math.max(1,day-E.epoch)}:{})}}
+function trackOpen(){
+ if(!A.enabled())return;
+ if(mode!==analyticsMode){A.event('mode_open',{screen:mode});if(mode==='free')A.event('free_mode_started',{game_mode:mode});analyticsMode=mode}
+ if(mode!=='free'&&game().result===null)A.start(analyticsKey(),analyticsParams(),game().guesses.length)
+}
+document.addEventListener('graphle:analytics-choice',e=>{analyticsMode=null;if(e.detail)trackOpen()});
+
 function persist(sync=true){S.record(state,day);if(!write(key,state))$('syncStatus').textContent='Local storage unavailable. Progress may not survive reload.';if(sync&&cloudReady)cloudSave?.();updateStreak()}
 function updateStreak(){const t=S.summary(state,day);$('dailyStreak').textContent=t.daily.now;$('proStreak').textContent=t.pro.now}
 function resetGraph(){
@@ -25,9 +36,9 @@ function resetGraph(){
  }
  view={cx:0,cy,span};pointer=null;draw()
 }
-function newPractice(){practice={target:E.practice(day,practiceLevel,practice?.target),guesses:[],result:null}}
-function changeMode(){const h=location.hash.slice(1);mode=['daily','practice','free'].includes(h)?h:'daily';if(mode==='practice'&&!practice)newPractice();document.body.dataset.mode=mode;document.querySelectorAll('[data-mode]').forEach(a=>{if(a.tagName==='A'){a.classList.toggle('active',a.dataset.mode===mode);a.setAttribute('aria-current',a.dataset.mode===mode?'page':'false')}});$('formula').value='';selectedGuess=null;render();resetGraph()}
-function choose(i){if(mode==='practice'){if(i!==practiceLevel){practiceLevel=i;newPractice()}}else level=i;$('formula').value='';selectedGuess=null;render();resetGraph()}
+function newPractice(){practiceSerial++;practice={target:E.practice(day,practiceLevel,practice?.target),guesses:[],result:null}}
+function changeMode(){const h=location.hash.slice(1);mode=['daily','practice','free'].includes(h)?h:'daily';if(mode==='practice'&&!practice)newPractice();document.body.dataset.mode=mode;document.querySelectorAll('[data-mode]').forEach(a=>{if(a.tagName==='A'){a.classList.toggle('active',a.dataset.mode===mode);a.setAttribute('aria-current',a.dataset.mode===mode?'page':'false')}});$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()}
+function choose(i){if(mode==='practice'){if(i!==practiceLevel){practiceLevel=i;newPractice()}}else level=i;$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()}
 function render(){const free=mode==='free';$('game').hidden=free;$('freeTools').hidden=!free;$('clearFree').hidden=!free;$('graphHint').textContent=free?'Draw with your mouse or finger':'Hover or tap for coordinates · drag to pan';$('graphTitle').textContent=free?'Draw or plot a formula':'Guess the function';$('formula').placeholder=free?'e.g. sin(x)':'e.g. 2x + 3';$('submit').textContent=free?'Plot formula':'Submit guess ↵';$('edition').textContent=mode==='practice'?'Unlimited practice':'Daily #'+Math.max(1,day-E.epoch)+' · '+new Date(day*864e5).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});$('levels').replaceChildren();
  if(!free)E.levels.forEach((v,i)=>{const b=document.createElement('button');const r=mode==='daily'?today()[i].result:i===practiceLevel?practice.result:null;b.textContent=v+(r===null?'':r?' ✓':' ×');b.classList.toggle('active',i===difficulty());b.classList.toggle('won',r>0);b.setAttribute('aria-pressed',String(i===difficulty()));b.onclick=()=>choose(i);$('levels').append(b)});
  $('history').replaceChildren();$('message').className='';$('message').textContent='';$('nextPractice').hidden=true;$('share').hidden=true;$('guessForm').hidden=false;$('attemptLabel').textContent='';
@@ -38,14 +49,15 @@ function render(){const free=mode==='free';$('game').hidden=free;$('freeTools').
  }
  updateStreak();draw()
 }
-function submit(e){e.preventDefault();if(checkDay())return;const s=$('formula').value.trim();try{const c=E.compile(s,mode!=='free');if(mode==='free'){freePoints=[];freePreview=null;freeCurve=c.f;$('fit').textContent='y = '+s;$('ask').replaceChildren();draw();return}const g=game();if(g.result!==null)return;g.guesses.push(s);if(E.equivalent(c,E.compile(g.target)))g.result=g.guesses.length;else if(g.guesses.length===4)g.result=0;selectedGuess=null;$('formula').value='';if(mode==='daily')persist();render()}catch(err){$('message').className='error';$('message').textContent=err.message}}
+function submit(e){e.preventDefault();if(checkDay())return;const s=$('formula').value.trim();try{const c=E.compile(s,mode!=='free');if(mode==='free'){freePoints=[];freePreview=null;freeCurve=c.f;$('fit').textContent='y = '+s;$('ask').replaceChildren();draw();return}const g=game();if(g.result!==null)return;g.guesses.push(s);if(E.equivalent(c,E.compile(g.target)))g.result=g.guesses.length;else if(g.guesses.length===4)g.result=0;selectedGuess=null;$('formula').value='';if(mode==='daily')persist();if(A.enabled()){const params=analyticsParams(),k=analyticsKey();A.start(k,params,g.guesses.length-1);A.event('guess_submitted',{...params,attempt_number:g.guesses.length,result:g.result>0?'correct':'incorrect'});if(g.result!==null){A.finish(k,{...params,attempts_used:g.guesses.length},g.result>0);if(mode==='daily'&&today().every(p=>p.result!==null))A.event('daily_completed',{game_mode:'daily',puzzle_day:Math.max(1,day-E.epoch),puzzles_solved:today().filter(p=>p.result>0).length})}}render()}catch(err){$('message').className='error';$('message').textContent=err.message}}
 $('guessForm').onsubmit=submit;
-$('nextPractice').onclick=()=>{newPractice();$('formula').value='';selectedGuess=null;render();resetGraph()};
+$('nextPractice').onclick=()=>{newPractice();$('formula').value='';selectedGuess=null;render();resetGraph();trackOpen()};
 $('showGuess').onchange=e=>{showGuess=e.target.checked;draw()};
-function checkDay(){const d=E.day();if(d===day)return false;day=d;state=S.normalize(state);today();if(mode==='practice')newPractice();$('formula').value='';selectedGuess=null;persist();render();resetGraph();return true}
+function checkDay(){const d=E.day();if(d===day)return false;day=d;state=S.normalize(state);today();if(mode==='practice')newPractice();$('formula').value='';selectedGuess=null;persist();render();resetGraph();trackOpen();return true}
 function tick(){checkDay();let ms=(day+1)*864e5-Date.now(),seconds=Math.max(0,Math.floor(ms/1000));$('countdown').textContent='Next daily in '+[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(x=>String(x).padStart(2,'0')).join(':')+' UTC'}
+function trackShare(method){A.event('share_results',{game_mode:'daily',puzzle_day:Math.max(1,day-E.epoch),puzzles_solved:today().filter(p=>p.result>0).length,share_method:method})}
 function shareText(){return 'Graphle #'+Math.max(1,day-E.epoch)+'\n'+today().map((g,i)=>E.levels[i]+': '+(g.result?'⬜'.repeat(g.result-1)+'🟩 '+g.result+'/4':'⬜⬜⬜⬜ X/4')).join('\n')+'\nhttps://youngwine.github.io/graphle/'}
-$('share').onclick=async()=>{let text=shareText();try{if(navigator.share){await navigator.share({text});return}await navigator.clipboard.writeText(text);$('message').textContent='Results copied!'}catch(e){if(e.name==='AbortError')return; $('message').textContent=text}}
+$('share').onclick=async()=>{let text=shareText();try{if(navigator.share){await navigator.share({text});trackShare('native');return}await navigator.clipboard.writeText(text);trackShare('clipboard');$('message').textContent='Results copied!'}catch(e){if(e.name==='AbortError')return; $('message').textContent=text}}
 const color=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 let theme=read('graphle-v2:theme')||'auto';function setTheme(){if(theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=theme;$('themeBtn').title='Theme: '+theme;draw()}$('themeBtn').onclick=()=>{theme=theme==='auto'?'light':theme==='light'?'dark':'auto';write('graphle-v2:theme',theme);setTheme()};
 function stats(){const t=S.summary(state,day);const rate=(a,b)=>b?Math.round(100*a/b)+'%':'—';$('statsContent').innerHTML='<div class="stat-grid">'+[['🔥 '+t.daily.now,'Daily streak'],['⚡ '+t.pro.now,'Pro streak'],[t.daily.best,'Best daily streak'],[t.pro.best,'Best pro streak'],[t.played,'Puzzles played'],[rate(t.won,t.played),'Win rate']].map(([v,l])=>'<div class="stat"><b>'+v+'</b><small>'+l+'</small></div>').join('')+'</div><table class="stat-table"><thead><tr><th>Difficulty</th><th>Played</th><th>Solved</th><th>Win rate</th></tr></thead><tbody>'+t.byLevel.map((v,i)=>'<tr><th>'+E.levels[i]+'</th><td>'+v.played+'</td><td>'+v.won+'</td><td>'+rate(v.won,v.played)+'</td></tr>').join('')+'</tbody></table><h3>Guess distribution</h3>'+t.dist.map((n,i)=>'<div class="barline"><b>'+(i+1)+'</b><i style="width:'+Math.max(0,75*n/Math.max(1,...t.dist))+'%"></i>'+n+'</div>').join('')+'<p>Progress is saved on this device. Sign in to sync across devices.</p>'}
