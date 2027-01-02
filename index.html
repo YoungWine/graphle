@@ -110,6 +110,19 @@ header h1{display:none}
 #history .row{gap:3px}
 #history .row span{background:none!important;box-shadow:none!important;color:var(--ink);min-width:0;padding:0 1px;font:18px Georgia,serif}
 canvas{max-width:calc(30vh * 1.333)}
+#stats{display:none}
+body[data-view=stats] main>:not(header):not(#stats){display:none!important}
+body[data-view=stats] #stats{display:block}
+body[data-view=stats] #dots{display:none}
+#flame{text-align:center;font-size:56px;font-weight:800;color:#ff8a1f}
+#stats p{text-align:center;color:var(--soft);margin:2px 0 10px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px;color:var(--soft)}
+.week b{display:block;height:36px;line-height:36px;border-radius:50%;background:var(--grid);margin-top:4px;color:#fff}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.tiles div{background:var(--paper);border:1px solid var(--grid);border-radius:14px;padding:10px;text-align:center;font-size:13px;color:var(--soft)}
+.tiles b{display:block;font-size:26px;color:var(--ink)}
+.bar{display:flex;align-items:center;gap:8px;margin:4px 0}
+.bar i{height:20px;min-width:24px;border-radius:5px;background:var(--target);color:#fff;font:700 13px/20px system-ui;text-align:right;padding-right:6px}
 </style>
 </head>
 <body data-view="menu">
@@ -120,6 +133,8 @@ canvas{max-width:calc(30vh * 1.333)}
 <svg viewBox="0 0 300 130" aria-hidden="true" fill="none" stroke-width="4" stroke-linecap="round"><path d="M10 65H290M150 8V122" stroke="var(--grid)"/><path d="M60 15Q150 205 240 15" stroke="var(--target)"/><path d="M20 110L280 25" stroke="var(--mine)"/></svg>
 <button class="main" data-to="game">Игра дня<small>3 уровня: Easy, Medium, Hard</small></button>
 <button data-to="free">Свободный режим<small>Рисуйте или вводите формулу</small></button>
+<button data-to="stats">Статистика<small id="chip">Серия: 0</small></button>
+<button id="auth">Войти через Google<small id="who">Чтобы сохранять серию и статистику</small></button>
 <button data-to="help">Как играть<small>Правила игры</small></button>
 </nav>
 <header><button id="back" data-to="menu" aria-label="Меню">‹ Меню</button><h1>Graphle</h1><div id="dots"><b>Easy</b><b>Medium</b><b>Hard</b></div></header>
@@ -133,6 +148,7 @@ canvas{max-width:calc(30vh * 1.333)}
 <div id="input"></div>
 <div id="msg" role="status"></div>
 <div id="keys"></div>
+<section id="stats"></section>
 <section id="help">
 <p>Посмотрите на синий график и соберите его формулу. На каждый уровень даётся 4 попытки.</p>
 <p>После попытки ваш график рисуется розовым. Сравните его с синим и поправьте формулу.</p>
@@ -216,10 +232,10 @@ function submit(){
   $('msg').textContent=(win?'Верно! ':'Не вышло. ')+'Ответ: y = '+show(puzzles[round]);
   $('go').textContent=round<2?'Следующий раунд':'Поделиться результатом';
  }
- render();
+ render();save();
 }
 function next(){
- if(round<2){round++;tries=[];cur=[];pos=0;done=false;$('history').textContent='';$('msg').textContent='';$('go').textContent='Проверить';render();return}
+ if(round<2){round++;tries=[];cur=[];pos=0;done=false;$('history').textContent='';$('msg').textContent='';$('go').textContent='Проверить';render();save();return}
  const text='Graphle\n'+results.map((r,i)=>`${['Easy','Medium','Hard'][i]}: `+(r?'⬜'.repeat(r-1)+'🟩':'⬜⬜⬜⬜')).join('\n');
  const fallback=()=>{$('msg').style.whiteSpace='pre-line';$('msg').textContent=text};
  try{navigator.clipboard.writeText(text).then(()=>$('msg').textContent='Результат скопирован.',fallback)}catch(e){fallback()}
@@ -323,16 +339,92 @@ const go=document.createElement('button');go.id='go';go.className='main';go.text
 render();
 $('msg').textContent='Степень: сначала x, потом x² или x³. Для (x−1)² закройте скобку и нажмите x².';
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);
+const KEY='graphle';
+let data={days:{},used:[],fz:0,best:0};
+try{data={...data,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
+let user=null,cloud=()=>{};
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(user?data:{prog:data.prog}))}catch(e){}if(user)cloud()};
+const kept=d=>d in data.days||data.used.includes(d);
+function streak(){let d=kept(day)?day:day-1,n=0;for(;kept(d);d--)if(d in data.days)n++;return n}
+const past=[...Object.keys(data.days).map(Number),...data.used];
+if(past.length){const last=Math.max(...past),miss=day-last-1;if(miss>0&&miss<=data.fz){for(let d=last+1;d<day;d++)data.used.push(d);data.fz-=miss;store()}}
+const chip=()=>$('chip').textContent=user?`Серия: ${streak()} 🔥`:'Войдите, чтобы сохранять';
+function save(){
+ data.prog={day,round,tries,results,done};
+ if(round===2&&done&&!(day in data.days)){
+  data.days[day]=results.slice();
+  const n=streak();data.best=Math.max(data.best,n);
+  if(n%7===0)data.fz=Math.min(2,data.fz+1);
+ }
+ store();chip();
+}
+function showStats(){
+ const all=Object.values(data.days).flat(),won=all.filter(Boolean),games=Object.keys(data.days).length;
+ const dist=[1,2,3,4].map(k=>won.filter(v=>v===k).length),max=Math.max(1,...dist);
+ const week=Array.from({length:7},(_,i)=>{const d=day-6+i,name=['Чт','Пт','Сб','Вс','Пн','Вт','Ср'][d%7];return`<div>${name}<b style="${d in data.days?'background:#ff8a1f':data.used.includes(d)?'background:var(--target)':''}">${d in data.days?'✓':data.used.includes(d)?'❄':''}</b></div>`}).join('');
+ const tile=(v,t)=>`<div><b>${v}</b>${t}</div>`;
+ $('stats').innerHTML=`<div id="flame">🔥 ${streak()}</div><p>дней подряд. ${day in data.days?'Сегодня засчитано!':'Пройдите 3 уровня, чтобы засчитать день.'}</p><div class="week">${week}</div>
+ <div class="tiles">${tile(data.best,'лучшая серия')}${tile(games,'дней сыграно')}${tile((all.length?Math.round(100*won.length/all.length):0)+'%','уровней решено')}${tile('❄ '+data.fz,'заморозки')}</div>
+ <p>С какой попытки решаете</p>${dist.map((v,i)=>`<div class="bar">${i+1}<i style="width:${85*v/max}%">${v}</i></div>`).join('')}
+ <p style="margin-top:12px">Заморозка даётся за каждые 7 дней серии и спасает один пропущенный день.</p>`;
+}
+const p=data.prog;
+if(p&&p.day===day){
+ ({round,tries,results,done}=p);
+ tries.forEach(t=>row(t,t.map(()=>'x')));
+ if(done){$('go').textContent=round<2?'Следующий раунд':'Поделиться результатом';$('msg').textContent='Ответ: y = '+show(puzzles[round])}
+ render();
+}
+chip();
 function nav(){
- const v=location.hash.slice(1),view=['game','free','help'].includes(v)?v:'menu';
+ const v=location.hash.slice(1),view=['game','free','help','stats'].includes(v)?v:'menu';
  document.body.dataset.view=view;
  if(view==='game')$('tabs').children[0].click();
  if(view==='free')$('tabs').children[1].click();
+ if(view==='stats')showStats();
  scrollTo(0,0);
 }
 document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.to});
 addEventListener('hashchange',nav);
 nav();
+</script>
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/13.4.0/';
+const el=id=>document.getElementById(id);
+const guestStats=showStats;
+showStats=()=>{
+ if(user){guestStats();return}
+ el('stats').innerHTML='<div id="flame">🔒</div><p>Играть можно без входа. Чтобы сохранять серию и статистику, войдите.</p><button class="main" style="width:100%">Войти через Google</button>';
+ el('stats').querySelector('button').onclick=()=>el('auth').click();
+};
+const refresh=()=>{chip();if(document.body.dataset.view==='stats')showStats()};
+refresh();
+el('auth').disabled=true;
+try{
+ const [{initializeApp},A,F]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(V+f)));
+ const app=initializeApp({apiKey:'AIzaSyCZObcaEVkBKWj2OIfc7wsjDPbCvokJMog',authDomain:'graphle-5bcbf.firebaseapp.com',projectId:'graphle-5bcbf',appId:'1:387361127942:web:bb70098dbab80a5e5c4d87'});
+ const auth=A.getAuth(app),db=F.getFirestore(app);
+ const fail=e=>{el('who').textContent='Ошибка: '+(e.code||e.message)};
+ el('auth').disabled=false;
+ el('auth').onclick=()=>{
+  if(auth.currentUser)A.signOut(auth).then(()=>{user=null;data={days:{},used:[],fz:0,best:0,prog:data.prog};store();location.reload()},fail);
+  else A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(fail);
+ };
+ A.onAuthStateChanged(auth,async u=>{
+  if(!u){user=null;refresh();return}
+  const ref=F.doc(db,'stats',u.uid);
+  try{
+   const snap=await F.getDoc(ref),r=snap.exists()?snap.data():null;
+   const mine=!data.uid||data.uid===u.uid?data:{days:{},used:[],fz:0,best:0,prog:data.prog};
+   data={uid:u.uid,prog:mine.prog,days:{...mine.days,...(r?.days||{})},used:[...new Set([...mine.used,...(r?.used||[])])],fz:r?r.fz:mine.fz,best:Math.max(mine.best,r?.best||0)};
+   const past=[...Object.keys(data.days).map(Number),...data.used];
+   if(past.length){const miss=day-Math.max(...past)-1;if(miss>0&&miss<=data.fz){for(let d=day-miss;d<day;d++)data.used.push(d);data.fz-=miss}}
+   cloud=()=>{const {prog,...save}=data;F.setDoc(ref,save).catch(fail)};
+   user=u;store();refresh();
+   el('auth').firstChild.textContent='Выйти';el('who').textContent=u.displayName||u.email;
+  }catch(e){fail(e)}
+ });
+}catch(e){el('who').textContent='Вход сейчас недоступен'}
 </script>
 </body>
 </html>
