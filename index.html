@@ -123,19 +123,29 @@ body[data-view=stats] #dots{display:none}
 .tiles b{display:block;font-size:26px;color:var(--ink)}
 .bar{display:flex;align-items:center;gap:8px;margin:4px 0}
 .bar i{height:20px;min-width:24px;border-radius:5px;background:var(--target);color:#fff;font:700 13px/20px system-ui;text-align:right;padding-right:6px}
+#menu .logo{width:96px;height:96px;margin:0 auto}
+#menu h2{font:800 48px Georgia,serif}
+#menu .lead{font:26px/1.25 Georgia,serif;color:var(--ink)}
+#menu .acts{display:grid;gap:10px;margin:12px 0 0}
+#menu button.pill{min-height:52px;text-align:center;border-radius:30px;border:2px solid var(--ink);background:none;font-size:17px}
+#menu button.pill.main{background:var(--ink);color:var(--bg)}
+#menu .links{display:flex;justify-content:center;gap:4px}
+#menu .links button{min-height:40px;padding:0 8px;background:none;border:0;text-decoration:underline;font-size:14px;text-align:center}
+#who,#date,#chip{font-size:14px;color:var(--soft)}
 </style>
 </head>
 <body data-view="menu">
 <main>
 <nav id="menu">
+<svg class="logo" viewBox="0 0 96 96" aria-hidden="true" fill="none" stroke-linecap="round"><rect x="3" y="3" width="90" height="90" rx="20" fill="var(--paper)" stroke="var(--ink)" stroke-width="5"/><path d="M34 6V90M62 6V90M6 34H90M6 62H90" stroke="var(--grid)" stroke-width="3"/><path d="M18 74C38 74 34 24 50 24S62 70 80 20" stroke="var(--target)" stroke-width="7"/><circle cx="80" cy="20" r="7" fill="var(--mine)"/></svg>
 <h2>Graphle</h2>
-<p>Угадай формулу по графику</p>
-<svg viewBox="0 0 300 130" aria-hidden="true" fill="none" stroke-width="4" stroke-linecap="round"><path d="M10 65H290M150 8V122" stroke="var(--grid)"/><path d="M60 15Q150 205 240 15" stroke="var(--target)"/><path d="M20 110L280 25" stroke="var(--mine)"/></svg>
-<button class="main" data-to="game">Игра дня<small>3 уровня: Easy, Medium, Hard</small></button>
-<button data-to="free">Свободный режим<small>Рисуйте или вводите формулу</small></button>
-<button data-to="stats">Статистика<small id="chip">Серия: 0</small></button>
-<button id="auth">Войти через Google<small id="who">Чтобы сохранять серию и статистику</small></button>
-<button data-to="help">Как играть<small>Правила игры</small></button>
+<p class="lead">Угадайте формулу по графику</p>
+<p>3 уровня в день: Easy, Medium, Hard.<br>На каждый 4 попытки.</p>
+<div class="acts"><button class="pill main" data-to="game">Играть без регистрации</button><button class="pill" id="auth">Войти / Регистрация</button></div>
+<p id="who">Чтобы сохранять серию 🔥 и статистику, зарегистрируйтесь или войдите.</p>
+<p id="date"></p>
+<div class="links"><button data-to="free">Свободный режим</button><button data-to="help">Как играть</button><button data-to="stats">Статистика</button></div>
+<small id="chip"></small>
 </nav>
 <header><button id="back" data-to="menu" aria-label="Меню">‹ Меню</button><h1>Graphle</h1><div id="dots"><b>Easy</b><b>Medium</b><b>Hard</b></div></header>
 <div id="tabs"><button class="on">Игра</button><button>Свободный режим</button></div>
@@ -348,7 +358,7 @@ const kept=d=>d in data.days||data.used.includes(d);
 function streak(){let d=kept(day)?day:day-1,n=0;for(;kept(d);d--)if(d in data.days)n++;return n}
 const past=[...Object.keys(data.days).map(Number),...data.used];
 if(past.length){const last=Math.max(...past),miss=day-last-1;if(miss>0&&miss<=data.fz){for(let d=last+1;d<day;d++)data.used.push(d);data.fz-=miss;store()}}
-const chip=()=>$('chip').textContent=user?`Серия: ${streak()} 🔥`:'Войдите, чтобы сохранять';
+const chip=()=>$('chip').textContent=user?`Серия: ${streak()} 🔥`:'';
 function save(){
  data.prog={day,round,tries,results,done};
  if(round===2&&done&&!(day in data.days)){
@@ -376,6 +386,8 @@ if(p&&p.day===day){
  render();
 }
 chip();
+$('date').textContent=new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})+' · Выпуск № '+Math.max(1,day-20819);
+if($('auth'))$('auth').onclick=()=>{$('who').textContent='Вход работает на сайте youngwine.github.io/graphle.'};
 function nav(){
  const v=location.hash.slice(1),view=['game','free','help','stats'].includes(v)?v:'menu';
  document.body.dataset.view=view;
@@ -421,7 +433,7 @@ try{
    if(past.length){const miss=day-Math.max(...past)-1;if(miss>0&&miss<=data.fz){for(let d=day-miss;d<day;d++)data.used.push(d);data.fz-=miss}}
    cloud=()=>{const {prog,...save}=data;F.setDoc(ref,save).catch(fail)};
    user=u;store();refresh();
-   el('auth').firstChild.textContent='Выйти';el('who').textContent=u.displayName||u.email;
+   el('auth').textContent='Выйти';el('who').textContent=u.displayName||u.email;
   }catch(e){fail(e)}
  });
 }catch(e){el('who').textContent='Вход сейчас недоступен'}
